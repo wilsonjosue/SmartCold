@@ -1,0 +1,69 @@
+###############################################################################
+# SmartCold IoT — Docker Compose
+# Orquesta: Mosquitto (broker), Node-RED (dashboard/alertas), Sensor (Python)
+###############################################################################
+
+services:
+  # ───────────────────────────── Broker MQTT ──────────────────────────────
+  mosquitto:
+    image: eclipse-mosquitto:2.0
+    container_name: smartcold-mosquitto
+    restart: unless-stopped
+    ports:
+      - "1883:1883"   # MQTT estándar (para MQTT Explorer desde host)
+      - "9001:9001"   # WebSockets (opcional)
+    volumes:
+      - ./mosquitto/config/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./mosquitto/data:/mosquitto/data
+      - ./mosquitto/log:/mosquitto/log
+    networks:
+      - smartcold-net
+    healthcheck:
+      test: ["CMD-SHELL", "mosquitto_sub -t '$$SYS/#' -C 1 -i healthcheck -W 3 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  # ──────────────────────── Motor de Lógica + Dashboard ────────────────────
+  nodered:
+    image: nodered/node-red:latest
+    container_name: smartcold-nodered
+    restart: unless-stopped
+    ports:
+      - "1880:1880"   # Dashboard accesible en http://localhost:1880/ui
+    volumes:
+      - ./node-red/data:/data
+    environment:
+      - TZ=America/Lima
+    depends_on:
+      mosquitto:
+        condition: service_healthy
+    networks:
+      - smartcold-net
+
+  # ─────────────────────── Simulador de Sensor (Python) ───────────────────
+  sensor:
+    build:
+      context: ./sensor_sim
+      dockerfile: Dockerfile
+    container_name: smartcold-sensor
+    restart: unless-stopped
+    environment:
+      - MQTT_BROKER=mosquitto
+      - MQTT_PORT=1883
+      - MQTT_TOPIC=v1/logistics/truck01/temperature
+      - SENSOR_ID=truck01_temp
+      - LOCATION=Camion Refrigerado 01
+      - INTERVAL_SECONDS=3
+    depends_on:
+      mosquitto:
+        condition: service_healthy
+    networks:
+      - smartcold-net
+
+# ═══════════════════════════ Red interna ═══════════════════════════════════
+networks:
+  smartcold-net:
+    driver: bridge
+    name: smartcold-net

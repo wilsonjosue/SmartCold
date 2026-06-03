@@ -1,0 +1,645 @@
+[
+    {
+        "id": "smartcold-flow-tab",
+        "type": "tab",
+        "label": "SmartCold Monitor",
+        "disabled": false,
+        "info": "Flujo principal de monitoreo de temperatura para SmartCold Logistics S.A.C.",
+        "env": []
+    },
+    {
+        "id": "mqtt-broker-config",
+        "type": "mqtt-broker",
+        "name": "SmartCold Mosquitto",
+        "broker": "mosquitto",
+        "port": "1883",
+        "clientid": "nodered-smartcold",
+        "autoConnect": true,
+        "usetls": false,
+        "protocolVersion": "4",
+        "keepalive": "60",
+        "cleansession": true,
+        "autoUnsubscribe": true,
+        "birthTopic": "",
+        "birthQos": "0",
+        "birthPayload": "",
+        "birthMsg": {},
+        "closeTopic": "",
+        "closeQos": "0",
+        "closePayload": "",
+        "closeMsg": {},
+        "willTopic": "",
+        "willQos": "0",
+        "willPayload": "",
+        "willMsg": {},
+        "sessionExpiry": ""
+    },
+    {
+        "id": "ui-tab-monitor",
+        "type": "ui_tab",
+        "name": "SmartCold Monitor",
+        "icon": "dashboard",
+        "order": 1,
+        "disabled": false,
+        "hidden": false
+    },
+    {
+        "id": "ui-group-realtime",
+        "type": "ui_group",
+        "name": "🌡️ Temperatura en Tiempo Real",
+        "tab": "ui-tab-monitor",
+        "order": 1,
+        "disp": true,
+        "width": "6",
+        "collapse": false
+    },
+    {
+        "id": "ui-group-status",
+        "type": "ui_group",
+        "name": "📊 Estado del Sistema",
+        "tab": "ui-tab-monitor",
+        "order": 2,
+        "disp": true,
+        "width": "6",
+        "collapse": false
+    },
+    {
+        "id": "ui-group-history",
+        "type": "ui_group",
+        "name": "📈 Historial de Temperatura",
+        "tab": "ui-tab-monitor",
+        "order": 3,
+        "disp": true,
+        "width": "12",
+        "collapse": false
+    },
+    {
+        "id": "ui-group-alerts",
+        "type": "ui_group",
+        "name": "🚨 Registro de Alertas",
+        "tab": "ui-tab-monitor",
+        "order": 4,
+        "disp": true,
+        "width": "12",
+        "collapse": false
+    },
+    {
+        "id": "mqtt-input-temp",
+        "type": "mqtt in",
+        "z": "smartcold-flow-tab",
+        "name": "📡 Sensor Truck01",
+        "topic": "v1/logistics/truck01/temperature",
+        "qos": "1",
+        "datatype": "json",
+        "broker": "mqtt-broker-config",
+        "nl": false,
+        "rap": true,
+        "rh": 0,
+        "inputs": 0,
+        "x": 130,
+        "y": 200,
+        "wires": [
+            [
+                "parse-json",
+                "debug-raw"
+            ]
+        ]
+    },
+    {
+        "id": "debug-raw",
+        "type": "debug",
+        "z": "smartcold-flow-tab",
+        "name": "🔍 Raw Payload",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": true,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "payload.temperature",
+        "statusType": "auto",
+        "x": 350,
+        "y": 100,
+        "wires": []
+    },
+    {
+        "id": "parse-json",
+        "type": "function",
+        "z": "smartcold-flow-tab",
+        "name": "📦 Procesar Datos",
+        "func": "// ── Extraer datos del payload ──\nvar data = msg.payload;\n\n// Validar que el payload tenga la estructura esperada\nif (data.temperature === undefined) {\n    node.warn(\"Payload sin campo 'temperature'\");\n    return null;\n}\n\n// ── Preparar mensaje enriquecido ──\nmsg.temperature = data.temperature;\nmsg.status = data.status;\nmsg.sensor_id = data.sensor_id;\nmsg.location = data.location;\nmsg.timestamp = data.timestamp;\n\n// ── Guardar último valor en contexto de flujo ──\nflow.set('lastTemperature', data.temperature);\nflow.set('lastStatus', data.status);\nflow.set('lastTimestamp', data.timestamp);\n\n// ── Contadores ──\nvar totalReadings = flow.get('totalReadings') || 0;\ntotalReadings++;\nflow.set('totalReadings', totalReadings);\n\nif (data.status === 'ALERT') {\n    var totalAlerts = flow.get('totalAlerts') || 0;\n    totalAlerts++;\n    flow.set('totalAlerts', totalAlerts);\n}\n\nreturn msg;",
+        "outputs": 1,
+        "timeout": "",
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 370,
+        "y": 200,
+        "wires": [
+            [
+                "extract-temp",
+                "check-threshold",
+                "update-status-text",
+                "update-readings-counter"
+            ]
+        ]
+    },
+    {
+        "id": "extract-temp",
+        "type": "function",
+        "z": "smartcold-flow-tab",
+        "name": "🌡️ Extraer °C",
+        "func": "msg.payload = msg.temperature;\nreturn msg;",
+        "outputs": 1,
+        "timeout": "",
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 590,
+        "y": 160,
+        "wires": [
+            [
+                "gauge-temp",
+                "chart-temp"
+            ]
+        ]
+    },
+    {
+        "id": "gauge-temp",
+        "type": "ui_gauge",
+        "z": "smartcold-flow-tab",
+        "name": "Medidor de Temperatura",
+        "group": "ui-group-realtime",
+        "order": 1,
+        "width": "6",
+        "height": "5",
+        "gtype": "gage",
+        "title": "Temperatura Actual",
+        "label": "°C",
+        "format": "{{value}}°C",
+        "min": "-5",
+        "max": "15",
+        "colors": [
+            "#1E88E5",
+            "#43A047",
+            "#E53935"
+        ],
+        "seg1": "2",
+        "seg2": "8",
+        "diff": false,
+        "className": "",
+        "x": 830,
+        "y": 120,
+        "wires": []
+    },
+    {
+        "id": "chart-temp",
+        "type": "ui_chart",
+        "z": "smartcold-flow-tab",
+        "name": "Historial de Temperatura",
+        "group": "ui-group-history",
+        "order": 1,
+        "width": "12",
+        "height": "6",
+        "label": "Historial de Temperatura (°C)",
+        "chartType": "line",
+        "legend": "false",
+        "xformat": "HH:mm:ss",
+        "interpolate": "linear",
+        "nodata": "Esperando datos del sensor...",
+        "dot": true,
+        "ymin": "-5",
+        "ymax": "15",
+        "removeOlder": "5",
+        "removeOlderPoints": "100",
+        "removeOlderUnit": "60",
+        "cutout": 0,
+        "useOneColor": false,
+        "useUTC": false,
+        "colors": [
+            "#1E88E5",
+            "#E53935",
+            "#FF9800",
+            "#4CAF50",
+            "#9C27B0",
+            "#607D8B",
+            "#F44336",
+            "#009688",
+            "#795548"
+        ],
+        "outputs": 1,
+        "useDifferentColor": false,
+        "className": "",
+        "x": 840,
+        "y": 180,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "check-threshold",
+        "type": "switch",
+        "z": "smartcold-flow-tab",
+        "name": "⚖️ ¿Fuera de Rango?",
+        "property": "temperature",
+        "propertyType": "msg",
+        "rules": [
+            {
+                "t": "lt",
+                "v": "2",
+                "vt": "num"
+            },
+            {
+                "t": "gt",
+                "v": "8",
+                "vt": "num"
+            },
+            {
+                "t": "else"
+            }
+        ],
+        "checkall": "false",
+        "repair": false,
+        "outputs": 3,
+        "x": 610,
+        "y": 300,
+        "wires": [
+            [
+                "alert-cold",
+                "alert-notification",
+                "alert-log"
+            ],
+            [
+                "alert-hot",
+                "alert-notification",
+                "alert-log"
+            ],
+            [
+                "status-normal"
+            ]
+        ]
+    },
+    {
+        "id": "alert-cold",
+        "type": "function",
+        "z": "smartcold-flow-tab",
+        "name": "🥶 Alerta Frío",
+        "func": "msg.payload = '🥶 ALERTA: Temperatura MUY BAJA — ' + msg.temperature + '°C (mínimo: 2°C)';\nmsg.color = '#1E88E5';\nreturn msg;",
+        "outputs": 1,
+        "timeout": "",
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 830,
+        "y": 260,
+        "wires": [
+            [
+                "alert-display"
+            ]
+        ]
+    },
+    {
+        "id": "alert-hot",
+        "type": "function",
+        "z": "smartcold-flow-tab",
+        "name": "🔥 Alerta Calor",
+        "func": "msg.payload = '🔥 ALERTA: Temperatura MUY ALTA — ' + msg.temperature + '°C (máximo: 8°C)';\nmsg.color = '#E53935';\nreturn msg;",
+        "outputs": 1,
+        "timeout": "",
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 830,
+        "y": 320,
+        "wires": [
+            [
+                "alert-display"
+            ]
+        ]
+    },
+    {
+        "id": "status-normal",
+        "type": "function",
+        "z": "smartcold-flow-tab",
+        "name": "✅ Normal",
+        "func": "msg.payload = '✅ Estado Normal — ' + msg.temperature + '°C';\nmsg.color = '#43A047';\nreturn msg;",
+        "outputs": 1,
+        "timeout": "",
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 820,
+        "y": 380,
+        "wires": [
+            [
+                "alert-display"
+            ]
+        ]
+    },
+    {
+        "id": "alert-display",
+        "type": "ui_text",
+        "z": "smartcold-flow-tab",
+        "group": "ui-group-status",
+        "order": 1,
+        "width": "6",
+        "height": "2",
+        "name": "Estado del Sensor",
+        "label": "Estado:",
+        "format": "<span style=\"font-size:16px;font-weight:bold;color:{{msg.color}}\">{{msg.payload}}</span>",
+        "layout": "col-center",
+        "className": "",
+        "style": false,
+        "font": "",
+        "fontSize": "",
+        "color": "",
+        "x": 1070,
+        "y": 320,
+        "wires": []
+    },
+    {
+        "id": "alert-notification",
+        "type": "ui_toast",
+        "z": "smartcold-flow-tab",
+        "position": "top right",
+        "displayTime": "5",
+        "highlight": "",
+        "sendall": true,
+        "outputs": 0,
+        "ok": "OK",
+        "cancel": "",
+        "raw": false,
+        "className": "",
+        "topic": "Alerta de Temperatura",
+        "name": "🔔 Notificación",
+        "group": "ui-group-status",
+        "x": 840,
+        "y": 440,
+        "wires": []
+    },
+    {
+        "id": "alert-log",
+        "type": "function",
+        "z": "smartcold-flow-tab",
+        "name": "📝 Log Alerta",
+        "func": "var alertLog = flow.get('alertLog') || [];\nvar entry = {\n    timestamp: msg.timestamp || new Date().toISOString(),\n    temperature: msg.temperature,\n    status: msg.status,\n    sensor_id: msg.sensor_id\n};\n\nalertLog.unshift(entry);\n\n// Mantener solo las últimas 20 alertas\nif (alertLog.length > 20) {\n    alertLog = alertLog.slice(0, 20);\n}\n\nflow.set('alertLog', alertLog);\n\n// Formatear tabla HTML para el dashboard\nvar html = '<table style=\"width:100%;border-collapse:collapse;font-size:13px;\">';\nhtml += '<tr style=\"background:#333;color:#fff;\">';\nhtml += '<th style=\"padding:6px 10px;text-align:left;\">Hora</th>';\nhtml += '<th style=\"padding:6px 10px;text-align:center;\">Temp</th>';\nhtml += '<th style=\"padding:6px 10px;text-align:center;\">Estado</th>';\nhtml += '</tr>';\n\nalertLog.forEach(function(a, i) {\n    var bg = i % 2 === 0 ? '#1a1a2e' : '#16213e';\n    var color = a.temperature < 2 ? '#1E88E5' : '#E53935';\n    var time = a.timestamp ? new Date(a.timestamp).toLocaleTimeString() : '—';\n    html += '<tr style=\"background:' + bg + ';\">';\n    html += '<td style=\"padding:5px 10px;\">' + time + '</td>';\n    html += '<td style=\"padding:5px 10px;text-align:center;color:' + color + ';font-weight:bold;\">' + a.temperature + '°C</td>';\n    html += '<td style=\"padding:5px 10px;text-align:center;\">⚠️ ALERTA</td>';\n    html += '</tr>';\n});\n\nhtml += '</table>';\n\nif (alertLog.length === 0) {\n    html = '<p style=\"text-align:center;color:#888;\">Sin alertas registradas</p>';\n}\n\nmsg.payload = html;\nreturn msg;",
+        "outputs": 1,
+        "timeout": "",
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 830,
+        "y": 500,
+        "wires": [
+            [
+                "alert-table"
+            ]
+        ]
+    },
+    {
+        "id": "alert-table",
+        "type": "ui_template",
+        "z": "smartcold-flow-tab",
+        "group": "ui-group-alerts",
+        "name": "Tabla de Alertas",
+        "order": 1,
+        "width": "12",
+        "height": "6",
+        "format": "<div style=\"max-height:250px;overflow-y:auto;\">{{{msg.payload}}}</div>",
+        "storeOutMessages": true,
+        "fwdInMessages": true,
+        "resendOnRefresh": true,
+        "templateScope": "local",
+        "className": "",
+        "x": 1060,
+        "y": 500,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "update-status-text",
+        "type": "function",
+        "z": "smartcold-flow-tab",
+        "name": "📋 Info Sensor",
+        "func": "var info = '📡 Sensor: ' + msg.sensor_id + '\\n';\ninfo += '📍 Ubicación: ' + msg.location + '\\n';\ninfo += '🕐 Última lectura: ' + (msg.timestamp ? new Date(msg.timestamp).toLocaleTimeString() : '—');\nmsg.payload = info;\nreturn msg;",
+        "outputs": 1,
+        "timeout": "",
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 600,
+        "y": 440,
+        "wires": [
+            [
+                "sensor-info-display"
+            ]
+        ]
+    },
+    {
+        "id": "sensor-info-display",
+        "type": "ui_text",
+        "z": "smartcold-flow-tab",
+        "group": "ui-group-realtime",
+        "order": 2,
+        "width": "6",
+        "height": "3",
+        "name": "Info Sensor",
+        "label": "",
+        "format": "<pre style=\"font-size:13px;color:#aaa;margin:0;\">{{msg.payload}}</pre>",
+        "layout": "col-center",
+        "className": "",
+        "style": false,
+        "font": "",
+        "fontSize": "",
+        "color": "",
+        "x": 810,
+        "y": 560,
+        "wires": []
+    },
+    {
+        "id": "update-readings-counter",
+        "type": "function",
+        "z": "smartcold-flow-tab",
+        "name": "📊 Contadores",
+        "func": "var total = flow.get('totalReadings') || 0;\nvar alerts = flow.get('totalAlerts') || 0;\nvar pct = total > 0 ? ((alerts / total) * 100).toFixed(1) : 0;\n\nmsg.payload = '📊 Lecturas: ' + total + ' | ⚠️ Alertas: ' + alerts + ' (' + pct + '%)';\nreturn msg;",
+        "outputs": 1,
+        "timeout": "",
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 600,
+        "y": 520,
+        "wires": [
+            [
+                "counters-display"
+            ]
+        ]
+    },
+    {
+        "id": "counters-display",
+        "type": "ui_text",
+        "z": "smartcold-flow-tab",
+        "group": "ui-group-status",
+        "order": 2,
+        "width": "6",
+        "height": "1",
+        "name": "Contadores",
+        "label": "",
+        "format": "<span style=\"font-size:14px;color:#ccc;\">{{msg.payload}}</span>",
+        "layout": "col-center",
+        "className": "",
+        "style": false,
+        "font": "",
+        "fontSize": "",
+        "color": "",
+        "x": 810,
+        "y": 620,
+        "wires": []
+    },
+    {
+        "id": "ui-base",
+        "type": "ui_base",
+        "theme": {
+            "name": "theme-dark",
+            "lightTheme": {
+                "default": "#0094CE",
+                "baseColor": "#0094CE",
+                "baseFont": "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Oxygen-Sans,Ubuntu,Cantarell,'Helvetica Neue',sans-serif",
+                "edited": false
+            },
+            "darkTheme": {
+                "default": "#097479",
+                "baseColor": "#0d47a1",
+                "baseFont": "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Oxygen-Sans,Ubuntu,Cantarell,'Helvetica Neue',sans-serif",
+                "edited": true
+            },
+            "customTheme": {
+                "name": "Untitled Theme 1",
+                "default": "#4B7930",
+                "baseColor": "#4B7930",
+                "baseFont": "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Oxygen-Sans,Ubuntu,Cantarell,'Helvetica Neue',sans-serif"
+            },
+            "themeState": {
+                "base-color": {
+                    "default": "#097479",
+                    "value": "#0d47a1",
+                    "edited": true
+                },
+                "page-titlebar-backgroundColor": {
+                    "value": "#0d47a1",
+                    "edited": false
+                },
+                "page-backgroundColor": {
+                    "value": "#111111",
+                    "edited": false
+                },
+                "page-sidebar-backgroundColor": {
+                    "value": "#333333",
+                    "edited": false
+                },
+                "group-textColor": {
+                    "value": "#ffffff",
+                    "edited": false
+                },
+                "group-borderColor": {
+                    "value": "#555555",
+                    "edited": false
+                },
+                "group-backgroundColor": {
+                    "value": "#1a1a2e",
+                    "edited": true
+                },
+                "widget-textColor": {
+                    "value": "#eeeeee",
+                    "edited": false
+                },
+                "widget-backgroundColor": {
+                    "value": "#0d47a1",
+                    "edited": true
+                }
+            }
+        },
+        "site": {
+            "name": "SmartCold IoT",
+            "hideToolbar": "false",
+            "allowSwipe": "false",
+            "lockMenu": "false",
+            "allowTemp498Theme": "true",
+            "dateFormat": "DD/MM/YYYY",
+            "sizes": {
+                "sx": 48,
+                "sy": 48,
+                "gx": 6,
+                "gy": 6,
+                "cx": 6,
+                "cy": 6,
+                "px": 0,
+                "py": 0
+            }
+        }
+    },
+    {
+        "id": "threshold-lines",
+        "type": "inject",
+        "z": "smartcold-flow-tab",
+        "name": "⏰ Cada 30s: Líneas Umbral",
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
+        "repeat": "30",
+        "crontab": "",
+        "once": true,
+        "onceDelay": "5",
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 170,
+        "y": 500,
+        "wires": [
+            [
+                "threshold-formatter"
+            ]
+        ]
+    },
+    {
+        "id": "threshold-formatter",
+        "type": "function",
+        "z": "smartcold-flow-tab",
+        "name": "📏 Formato Umbrales",
+        "func": "// Envía los valores de umbral como puntos para mostrar líneas de referencia\nvar msg1 = { payload: 2, topic: 'Umbral Mínimo (2°C)' };\nvar msg2 = { payload: 8, topic: 'Umbral Máximo (8°C)' };\nreturn [[msg1, msg2]];",
+        "outputs": 1,
+        "timeout": "",
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 390,
+        "y": 580,
+        "wires": [
+            [
+                "chart-temp"
+            ]
+        ]
+    },
+    {
+        "id": "comment-header",
+        "type": "comment",
+        "z": "smartcold-flow-tab",
+        "name": "═══════ SmartCold IoT — Flujo de Monitoreo de Temperatura ═══════",
+        "info": "## SmartCold IoT\n### SmartCold Logistics S.A.C.\n\nEste flujo realiza:\n1. **Recepción** de datos MQTT del sensor virtual\n2. **Procesamiento** del JSON con temperatura\n3. **Visualización** en gauge y gráfica histórica\n4. **Evaluación** de umbrales (2°C - 8°C)\n5. **Alertas** automáticas con notificaciones\n6. **Registro** de eventos de alerta",
+        "x": 330,
+        "y": 40,
+        "wires": []
+    }
+]
